@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>FreshReader</title>
+  <link rel="stylesheet" href="start.css">
+</head>
+<body>
+  <main id="start" class="hidden">
+    <img src="icon.png" alt="" class="logo" width="72" height="72">
+    <h1>FreshReader</h1>
+    <p class="lead">Adresse deines FreshReader-Servers</p>
+    <form id="form" novalidate>
+      <input id="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false"
+             placeholder="https://freshreader.example.de" required>
+      <p id="msg" class="msg" role="status"></p>
+      <div class="row">
+        <button type="button" id="cancel" class="btn hidden">Abbrechen</button>
+        <button type="submit" id="go" class="btn primary">Verbinden</button>
+      </div>
+      <button type="button" id="force" class="link hidden">Trotzdem diese Adresse verwenden</button>
+    </form>
+    <p class="hint">Die Adresse wird nur auf diesem Gerät gespeichert. Ändern später über
+      <b>Einstellungen → App → Server-Adresse ändern</b>.</p>
+  </main>
+  <script src="start.js"></script>
+</body>
+</html>

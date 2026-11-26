@@ -1,0 +1,74 @@
+# Kopie von .github/workflows/desktop.yml – auf GitHub unter .github/workflows/desktop.yml anlegen.
+#
+# Baut die Windows-App (Ordner desktop-app, Tauri 2):
+#  - bei Änderungen in desktop-app/ auf "main" und per Hand (Actions → "Windows-App bauen" → Run workflow)
+#    → Setup und portable .exe als Download unter Actions → (Lauf) → Artifacts
+#  - bei jedem Release (Tag v1.2.3) → Setup und portable .exe zusätzlich als Dateien am GitHub-Release
+#    (das Setup „…-setup.exe“ nutzt auch die Update-Funktion der App)
+name: Windows-App bauen
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['desktop-app/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop-app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-app/src-tauri -> target
+
+      # Version: bei Release genau der Tag, sonst die Nummer des letzten Releases (Updates vergleichen nur echte Releases)
+      - id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo v1.0.0)"; V="${V#v}"; fi
+          V="$(echo "$V" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 1.0.0)"
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Abhängigkeiten installieren
+        run: npm install --no-audit --no-fund
+
+      - name: Version setzen
+        run: node scripts/set-version.mjs "${{ steps.ver.outputs.name }}"
+
+      - name: App bauen
+        run: npx tauri build
+
+      - name: Dateien einsammeln
+        run: |
+          mkdir -p ../out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "../out/FreshReader_${{ steps.ver.outputs.name }}_x64-setup.exe"
+          cp src-tauri/target/release/freshreader.exe "../out/FreshReader_${{ steps.ver.outputs.name }}_portable.exe"
+          ls -la ../out
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: FreshReader-Windows-${{ steps.ver.outputs.name }}
+          path: out/*.exe
+
+      - name: Dateien an das Release anhängen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.exe

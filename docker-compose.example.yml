@@ -1,0 +1,28 @@
+# FreshReader mit Benutzerverwaltung und 2FA – Image kommt fertig gebaut von GitHub
+#
+#   1. Datei als docker-compose.yml speichern (bei eigenem Fork: Image-Namen anpassen, alles kleingeschrieben)
+#   2. docker compose pull && docker compose up -d
+#   3. Sofort im Browser öffnen und das Administrator-Konto anlegen
+#   Update:  docker compose pull && docker compose up -d
+#
+# Im Internet nur hinter einem HTTPS-Reverse-Proxy betreiben (Nginx Proxy Manager, Traefik, Caddy …).
+
+services:
+  freshreader:
+    image: ghcr.io/hyper22022/freshreader:latest   # oder feste Version, z. B. :1.0.0
+    # build: .                                          # Alternative: selbst aus dem Ordner bauen
+    container_name: freshreader
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    environment:
+      - TRUST_PROXY=1        # hinter Reverse-Proxy: echte Client-IP + HTTPS erkennen
+      - SESSION_DAYS=30
+    volumes:
+      - ./data:/app/data     # Konten, Einstellungen, Schlüssel – sichern!
+    # Läuft FreshRSS im selben Docker-Netzwerk, kann als FreshRSS-Adresse z. B. http://freshrss eingetragen werden:
+    # networks: [freshrss_default]
+
+# networks:
+#   freshrss_default:
+#     external: true

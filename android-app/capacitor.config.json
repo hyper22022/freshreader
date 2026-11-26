@@ -1,0 +1,18 @@
+{
+  "appId": "io.github.hyper22022.freshreader",
+  "appName": "FreshReader",
+  "webDir": "www",
+  "appendUserAgent": "FreshReaderApp/4",
+  "backgroundColor": "#0f1113",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable"
+    },
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

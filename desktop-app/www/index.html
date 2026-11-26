@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>FreshReader</title>
+  <link rel="stylesheet" href="start.css">
+</head>
+<body>
+  <!-- Erster Start / Server ändern -->
+  <main id="start" class="hidden">
+    <img src="icon.png" alt="" class="logo" width="72" height="72">
+    <h1>FreshReader</h1>
+    <p class="lead">Adresse deines FreshReader-Servers</p>
+    <form id="form" novalidate>
+      <input id="url" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://freshreader.example.de" required>
+      <p id="msg" class="msg" role="status"></p>
+      <div class="row">
+        <button type="button" id="cancel" class="btn hidden">Abbrechen</button>
+        <button type="submit" id="go" class="btn primary">Verbinden</button>
+      </div>
+    </form>
+    <p class="hint">Die Adresse wird nur auf diesem PC gespeichert. Ändern später über das Symbol im Infobereich
+      (Rechtsklick → „Server-Adresse ändern“) oder in den App-Einstellungen.</p>
+  </main>
+
+  <!-- App-Einstellungen -->
+  <main id="settings" class="hidden wide">
+    <div class="logo-row"><img src="icon.png" alt="" class="logo" width="56" height="56"></div>
+    <h1>App-Einstellungen</h1>
+    <p class="lead" id="ver"></p>
+    <p id="smsg" class="msg ok-msg" role="status"></p>
+
+    <div class="card">
+      <h2>Start &amp; Fenster</h2>
+      <label class="check"><input type="checkbox" id="autostart"> Mit Windows starten (im Hintergrund, Symbol im Infobereich)</label>
+      <label class="check"><input type="checkbox" id="close"> Schließen (✕) blendet nur aus – FreshReader läuft im Infobereich weiter</label>
+    </div>
+
+    <div class="card">
+      <h2>Sprache / Language</h2>
+      <select id="lang">
+        <option value="auto">Wie im Reader / Same as reader</option>
+        <option value="de">Deutsch</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <h2>Tastenkürzel</h2>
+      <p>Blendet FreshReader von überall ein bzw. aus. Ins Feld klicken und die gewünschte Kombination drücken
+        (mit Strg, Alt, Umschalt oder Windows-Taste).</p>
+      <div class="hk">
+        <input id="hotkey" type="text" readonly>
+        <button type="button" id="hk-save" class="btn primary small">Übernehmen</button>
+        <button type="button" id="hk-clear" class="btn small">Kein Kürzel</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Server</h2>
+      <p id="server"></p>
+      <button type="button" id="change" class="btn small">Server-Adresse ändern</button>
+    </div>
+
+    <div class="card">
+      <h2>Updates</h2>
+      <p>FreshReader prüft beim Start, ob eine neuere Version veröffentlicht ist.</p>
+      <button type="button" id="update" class="btn small">Jetzt nach Updates suchen</button>
+    </div>
+
+    <div class="row" style="margin-top:18px">
+      <button type="button" id="back" class="btn primary">Zurück zum Reader</button>
+    </div>
+  </main>
+  <script src="start.js"></script>
+</body>
+</html>

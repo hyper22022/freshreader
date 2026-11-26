@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0f1113">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FreshReader">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <title>FreshReader</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2312332f'/%3E%3Cpath d='M6 18a1.5 1.5 0 1 0 0-.01M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14' stroke='%236fe0c8' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Login -->
+<div id="login" class="login hidden">
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="login-logo">
+      <svg viewBox="0 0 24 24"><path d="M5 19a1 1 0 1 0 0-.01M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg>
+      <span>FreshReader</span>
+    </div>
+    <p class="login-hint">Verbindung zu deiner FreshRSS-Instanz über die Google-Reader-API.</p>
+    <label>API-URL
+      <input name="api" type="text" required placeholder="https://rss.deinedomain.de/api/greader.php" spellcheck="false">
+      <small>FreshRSS-URL, <code>…/api/greader.php</code> oder <code>/api/greader.php</code> (gleiche Domain)</small>
+    </label>
+    <label>Benutzername
+      <input name="user" type="text" required autocomplete="username" spellcheck="false">
+    </label>
+    <label>API-Passwort
+      <input name="pass" type="password" required autocomplete="current-password">
+      <small>In FreshRSS unter Einstellungen → Profil → „API-Passwort“ festlegen.</small>
+    </label>
+    <div id="login-error" class="login-error hidden"></div>
+    <button type="submit" class="btn primary">Anmelden</button>
+  </form>
+</div>
+
+<!-- Anmeldung im Server-Modus (Benutzerkonten) -->
+<div id="auth" class="login hidden"></div>
+
+<!-- App -->
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar">
+    <div class="toolbar">
+      <button class="tb" data-act="settings" title="Einstellungen"></button>
+      <button class="tb" data-act="images" title="Bilder ein/aus"></button>
+      <button class="tb" data-act="density" title="Feedtext in der Übersicht ein/aus"></button>
+      <button class="tb txt small" data-act="font-down" title="Schrift kleiner">A</button>
+      <button class="tb txt big" data-act="font-up" title="Schrift größer">A</button>
+      <span class="spacer"></span>
+      <button class="tb" data-act="board-cat" title="Übersicht: Rubriken nebeneinander (Taste 1)"></button>
+      <button class="tb" data-act="board-feed" title="Übersicht: Feeds nebeneinander (Taste 2)"></button>
+      <button class="tb" data-act="refresh" title="Aktualisieren (r)"></button>
+      <button class="tb accent" data-act="add" title="Feed hinzufügen"></button>
+    </div>
+    <div class="side-scroll">
+      <nav class="nav" id="nav"></nav>
+      <div class="segment" id="segment" role="tablist">
+        <button data-area="unread" role="tab">Ungelesen</button>
+        <button data-area="fav" role="tab">Favoriten</button>
+      </div>
+      <div id="tree" class="tree"></div>
+    </div>
+    <div class="resizer" data-resize="side" title="Breite ziehen · Doppelklick: zurücksetzen"></div>
+  </aside>
+  <div class="scrim" data-act="close-menu"></div>
+
+  <section class="board-pane" id="board"></section>
+
+  <section class="list-pane">
+    <header class="list-head">
+      <button class="tb only-mobile" data-act="menu" title="Menü"></button>
+      <div class="titles">
+        <h1 id="list-title"></h1>
+        <div id="list-sub" class="sub"></div>
+      </div>
+      <div class="head-actions" id="head-actions"></div>
+    </header>
+    <div id="list" class="list" tabindex="-1"></div>
+    <div class="resizer" data-resize="list" title="Breite ziehen · Doppelklick: zurücksetzen"></div>
+  </section>
+
+  <section class="reader-pane" id="reader"></section>
+
+  <!-- Nur in der installierten App (Touch): Alle gelesen + Ziehen zum Aktualisieren -->
+  <div id="fab-bar" class="fab-bar">
+    <button id="fab-prev" class="fab fab-next fab-prev hidden" data-act="prev-feed" title="Zum vorherigen Feed" aria-label="Vorheriger Feed">
+      <svg viewBox="0 0 24 24"><polyline points="15 6 9 12 15 18"/></svg>
+    </button>
+    <button id="fab-next" class="fab fab-next hidden" data-act="next-feed" title="Zum nächsten Feed">
+      <span id="fab-next-lbl" data-no-tr>Vor</span><svg viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"/></svg>
+    </button>
+    <button id="fab-read" class="fab hidden" data-act="fab-read" title="Alle in dieser Ansicht als gelesen markieren" aria-label="Alle als gelesen markieren">
+      <svg viewBox="0 0 24 24"><polyline points="17 6 8 15 4 11"/><polyline points="22 6 13 15 11.5 13.5"/></svg>
+      <span class="fab-label">Alle gelesen</span><span class="fab-count"></span>
+    </button>
+  </div>
+  <button id="fab-fold" class="fab-fold" data-act="fold-swap" title="Feedliste und Artikel tauschen" aria-label="Feedliste und Artikel tauschen">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="10" y1="4" x2="10" y2="20"/><line x1="5.5" y1="8.5" x2="7.5" y2="8.5"/><line x1="5.5" y1="12" x2="7.5" y2="12"/><line x1="5.5" y1="15.5" x2="7.5" y2="15.5"/><polyline points="14 10 12.5 12 14 14"/><polyline points="17 10 18.5 12 17 14"/></svg>
+  </button>
+  <button id="fab-menu" class="fab-menu" data-act="menu" title="Seitenleiste öffnen" aria-label="Seitenleiste öffnen">
+    <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+  </button>
+  <div id="ptr" class="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></div>
+</div>
+
+<!-- Feed hinzufügen -->
+<dialog id="add-dialog" class="dlg">
+  <form method="dialog" id="add-form">
+    <h2>Feed hinzufügen</h2>
+    <label>Feed- oder Website-URL
+      <input name="url" type="url" required placeholder="https://www.computerbase.de/rss/news.xml">
+    </label>
+    <label>Kategorie
+      <select name="folder" id="add-folder"></select>
+    </label>
+    <div class="dlg-actions">
+      <button value="cancel" formnovalidate class="btn">Abbrechen</button>
+      <button value="ok" class="btn primary">Hinzufügen</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Einstellungen -->
+<dialog id="settings-dialog" class="dlg">
+  <form method="dialog">
+    <h2>Einstellungen</h2>
+    <div class="acct" id="acct"></div>
+    <h3 class="dlg-sec">Lesen</h3>
+    <label class="check"><input type="checkbox" name="markOnOpen"> Artikel beim Öffnen als gelesen markieren</label>
+    <label class="check"><input type="checkbox" name="confirmMarkAll"> Bei „Alle gelesen“ nachfragen</label>
+    <label class="check"><input type="checkbox" name="markOnScroll"> Beim Scrollen als gelesen markieren</label>
+    <small class="hint">Ein Artikel wird gelesen, sobald du ihn in der Liste oben herausgescrollt hast.</small>
+    <label class="check"><input type="checkbox" name="markOnOriginal"> Beim Öffnen der Originalquelle als gelesen markieren</label>
+    <label class="no-app">Originalquelle standardmäßig öffnen als
+      <select name="openMode">
+        <option value="bg">Hintergrund-Tab</option>
+        <option value="fg">Vordergrund-Tab</option>
+        <option value="win">Neues Fenster</option>
+      </select>
+    </label>
+    <label class="app-only">In der App: Originalquelle
+      <select name="appOpen">
+        <option value="browser">im Standardbrowser öffnen (normaler Tab mit Add-ons)</option>
+        <option value="inapp">in der App öffnen (Zurück führt wieder zum Feed)</option>
+      </select>
+    </label>
+    <small class="hint app-only" style="margin-left:0">Standardbrowser: neuer Tab z.&nbsp;B. in Firefox mit uBlock Origin. In der App: Seite öffnet sich direkt hier (ohne Browser-Add-ons), oben „Browser“ öffnet sie doch noch im Standardbrowser.</small>
+    <label class="no-app">Auf dem Smartphone / Tablet: Originalquelle
+      <select name="mobileOpen">
+        <option value="tab">im Browser öffnen (zurück mit der Zurück-Geste)</option>
+        <option value="share">Teilen-Menü öffnen (z. B. an Firefox/Edge senden)</option>
+        <option value="copy">nur Link kopieren</option>
+      </select>
+    </label>
+    <small class="hint no-app" style="margin-left:0">Hintergrund-Tabs erlaubt Android Webseiten nicht. Alternative: Original-Symbol <b>gedrückt halten</b> → „In neuem Tab öffnen“ (öffnet im Browser im Hintergrund). Teilen benötigt HTTPS.</small>
+    <small class="hint no-app" style="margin-left:0">Gilt für Taste <kbd>v</kbd>, das Original-Symbol in Liste und Übersicht, den Titel-Link, „Originalquelle öffnen“ unter dem Artikel und die Wischgeste „Standard“. In der Artikelleiste und im Rechtsklick-Menü stehen immer alle drei Varianten zur Auswahl.</small>
+    <h3 class="dlg-sec app-only">App</h3>
+    <div class="app-only app-server-row">Server: <b id="app-server"></b>
+      <button type="button" class="btn" data-act="app-server">Server-Adresse ändern</button>
+      <button type="button" class="btn hidden" id="app-update-btn" data-act="app-update">Nach App-Update suchen</button></div>
+    <label class="check app-only"><input type="checkbox" name="appBadge"> Ungelesen-Zähler am App-Symbol anzeigen</label>
+    <label class="app-only">Im Hintergrund aktualisieren
+      <select name="appBg">
+        <option value="0">aus</option>
+        <option value="5">alle 5 Minuten</option>
+        <option value="10">alle 10 Minuten</option>
+        <option value="15">alle 15 Minuten</option>
+        <option value="30">alle 30 Minuten</option>
+        <option value="45">alle 45 Minuten</option>
+        <option value="60">jede Stunde</option>
+        <option value="120">alle 2 Stunden</option>
+        <option value="240">alle 4 Stunden</option>
+      </select>
+    </label>
+    <small class="hint app-only" style="margin-left:0">Gilt nur für dieses Gerät. Die App holt im eingestellten Abstand die Zahl der ungelesenen Artikel vom Server, auch wenn sie geschlossen ist. Angezeigt wird sie als stille Benachrichtigung, daraus bildet Android die Zahl am App-Symbol. Im Energiesparmodus kann Android die Abfrage verzögern.<span id="app-bg-old"> <b>Dafür ist die neue App-Version nötig.</b></span></small>
+    <h3 class="dlg-sec desk-only">Windows-App</h3>
+    <small class="hint desk-only" style="margin-left:0">Originalartikel und Links öffnen in der Windows-App immer im Standardbrowser (z.&nbsp;B. Firefox mit uBlock Origin).</small>
+    <div class="desk-only app-server-row">Autostart, Tastenkürzel, Server-Adresse und Updates
+      <button type="button" class="btn" data-act="desk-settings">App-Einstellungen öffnen</button></div>
+    <h3 class="dlg-sec">Darstellung</h3>
+    <label><span class="lbl-line">Sprache / Language</span>
+      <select name="lang" data-no-tr>
+        <option value="auto">Automatisch (Gerätesprache) / Automatic</option>
+        <option value="de">Deutsch</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+    <label><span class="lbl-line">Farbschema (gilt für dieses Gerät: <span id="theme-device"></span>)</span>
+      <select name="theme">
+        <option value="system">Wie System (dunkel: AMOLED auf Smartphone/Tablet, Dunkel am Desktop)</option>
+        <option value="dark">Dunkel</option>
+        <option value="amoled">AMOLED (echtes Schwarz – spart Akku auf OLED-Displays)</option>
+        <option value="light">Hell</option>
+      </select>
+    </label>
+    <label id="fold-opt">Aufgeklapptes Foldable / Tablet (App und PWA)
+      <select name="foldLayout">
+        <option value="list-right">Geteilt: Artikel links, Feedliste rechts</option>
+        <option value="list-left">Geteilt: Feedliste links, Artikel rechts</option>
+        <option value="single">Nicht teilen (wie auf dem Smartphone)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="images"> Vorschaubilder anzeigen</label>
+    <label class="check"><input type="checkbox" name="compact"> Feedtext in der Übersicht ausblenden (nur Überschrift)</label>
+    <label class="check no-app"><input type="checkbox" name="quickActionsBrowser"> Knopf „Alle gelesen“ und „Ziehen zum Aktualisieren“ auch im Browser (nicht nur in der App)</label>
+    <label class="check"><input type="checkbox" name="sidebarUnreadOnly"> Seitenleiste: nur Feeds mit ungelesenen Artikeln anzeigen</label>
+    <small class="hint">Vollständig gelesene Feeds und Rubriken werden ausgeblendet und erscheinen wieder, sobald es Neues gibt.</small>
+    <label class="check"><input type="checkbox" name="groupFeeds"> „Alle Feeds“ und „Ungelesen“ nach Feed gruppieren (ein-/ausklappbar)</label>
+    <label class="check"><input type="checkbox" name="fulltextDefault"> Volltext standardmäßig für alle Feeds verwenden</label>
+    <small class="hint">Einzelne Feeds lassen sich weiterhin über „Volltext“ oder per Rechtsklick ein- und ausschalten.</small>
+    <div id="ai-settings">
+      <h3 class="dlg-sec">KI-Zusammenfassung</h3>
+      <small class="hint" style="margin-left:0" id="ai-settings-state"></small>
+      <label>Automatisch zusammenfassen
+        <select name="aiAutoMode">
+          <option value="off">Aus – nur auf Knopfdruck</option>
+          <option value="feeds">Nur für ausgewählte Feeds (Liste unten)</option>
+          <option value="all">Alle Artikel beim Öffnen</option>
+          <option value="starred">Nur Favoriten (beim Öffnen und beim Favorisieren)</option>
+        </select>
+      </label>
+      <label>Sprache der Zusammenfassung
+        <select name="aiLang">
+          <option value="ui">Wie die Oberfläche</option>
+          <option value="de">Immer Deutsch</option>
+          <option value="en">Immer Englisch</option>
+          <option value="article">Sprache des Artikels</option>
+        </select>
+      </label>
+      <small class="hint" style="margin-left:0">Jede neue Zusammenfassung ist eine Anfrage an die KI (Gemini gratis: ca. 500 pro Tag mit Flash-Lite; lokal: unbegrenzt, braucht aber einige Sekunden). Bereits erstellte Zusammenfassungen werden wiederverwendet.</small>
+      <div id="ai-feeds-wrap"><div class="ai-feeds" id="ai-feeds"></div></div>
+    </div>
+    <h3 class="dlg-sec">Wischgesten</h3>
+    <label class="check"><input type="checkbox" name="swipe"> Wischgesten aktivieren</label>
+    <label class="check"><input type="checkbox" name="swipeMouse"> Auch mit der Maus ziehen (gedrückt halten und zur Seite ziehen)</label>
+    <div class="swipe-grid">
+      <span></span><b>← nach links</b><b>nach rechts →</b>
+      <span>Artikelliste</span><select name="swipeLeft" aria-label="Artikelliste links"></select><select name="swipeRight" aria-label="Artikelliste rechts"></select>
+      <span>Übersicht Rubriken (1)</span><select name="swipeCatLeft" aria-label="Übersicht Rubriken links"></select><select name="swipeCatRight" aria-label="Übersicht Rubriken rechts"></select>
+      <span>Übersicht Feeds (2)</span><select name="swipeFeedLeft" aria-label="Übersicht Feeds links"></select><select name="swipeFeedRight" aria-label="Übersicht Feeds rechts"></select>
+    </div>
+    <div class="shortcuts">
+      <b>Tastenkürzel</b>
+      <span><kbd>j</kbd>/<kbd>k</kbd> nächster/vorheriger</span>
+      <span><kbd>s</kbd> Favorit</span>
+      <span><kbd>m</kbd> gelesen/ungelesen</span>
+      <span><kbd>t</kbd> Labels</span>
+      <span><kbd>f</kbd> Volltext (Feed)</span>
+      <span><kbd>v</kbd> Originalquelle (Hintergrund)</span>
+      <span><kbd>c</kbd> Link kopieren</span>
+      <span><kbd>1</kbd> Übersicht Rubriken</span>
+      <span><kbd>2</kbd> Übersicht Feeds</span>
+      <span><kbd>←</kbd>/<kbd>→</kbd> Übersicht scrollen</span>
+      <span>Rechtsklick: Artikel-/Feed-Menü (Umschalt+Rechtsklick: Browser-Menü)</span>
+      <span><kbd>r</kbd> aktualisieren</span>
+    </div>
+    <div class="dlg-actions">
+      <button value="logout" class="btn danger">Abmelden</button>
+      <span class="spacer"></span>
+      <small id="app-version" class="muted" style="font-size:11px;align-self:center"></small>
+      <button value="ok" class="btn primary">Fertig</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Konto & Sicherheit / Benutzerverwaltung (Server-Modus) -->
+<dialog id="account-dialog" class="dlg wide"></dialog>
+<dialog id="admin-dialog" class="dlg wide"></dialog>
+
+<div id="toast" class="toast"></div>
+<script src="i18n.js"></script>
+<script src="qr.js"></script>
+<script src="account.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

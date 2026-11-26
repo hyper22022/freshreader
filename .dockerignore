@@ -1,0 +1,9 @@
+# Nur die Web-Dateien und server.js gehören ins Image
+.git
+.github
+data
+*.md
+docker-compose*.yml
+android-app
+wear-app
+desktop-app

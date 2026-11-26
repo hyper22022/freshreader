@@ -1,0 +1,27 @@
+# Persönliche Daten – NIEMALS hochladen (Konten, 2FA, verschlüsselte Tokens, Schlüssel)
+data/
+*.key
+db.json
+
+# Lokale Einstellungen
+docker-compose.yml
+.env
+
+# Sonstiges
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Android-App: erzeugtes Projekt und Signierschlüssel (Keystore) – NIEMALS hochladen
+android-app/android/
+*.jks
+*.keystore
+# Uhr-App: Gradle-Zwischendateien
+wear-app/.gradle/
+wear-app/build/
+wear-app/app/build/
+wear-app/local.properties
+# Windows-App: Rust/Tauri-Zwischendateien
+desktop-app/src-tauri/target/
+desktop-app/src-tauri/gen/

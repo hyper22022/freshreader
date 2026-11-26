@@ -1,0 +1,13 @@
+{
+  "name": "freshreader-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Windows-App (Tauri) für FreshReader – lädt die Oberfläche vom eigenen FreshReader-Server",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

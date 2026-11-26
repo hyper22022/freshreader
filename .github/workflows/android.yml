@@ -1,0 +1,101 @@
+# Kopie von .github/workflows/android.yml – auf GitHub unter .github/workflows/android.yml anlegen.
+#
+# Baut die Android-App (Ordner android-app, Capacitor):
+#  - bei Änderungen in android-app/ auf "main" und per Hand (Actions → "Android-App bauen" → Run workflow)
+#    → APK als Download unter Actions → (Lauf) → Artifacts
+#  - bei jedem Release (Tag v1.2.3) → APK zusätzlich als Datei am GitHub-Release
+# Signierte Release-APK nur, wenn die Secrets ANDROID_KEYSTORE_BASE64 und ANDROID_KEYSTORE_PASSWORD
+# hinterlegt sind (siehe android-app/README.md); dann nur diese. Ohne Schlüssel wird stattdessen eine Debug-APK erstellt.
+name: Android-App bauen
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['android-app/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write        # zum Anhängen der APK an das Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0                       # Tags für die Versionsnummer
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Android-SDK ist auf den GitHub-Runnern vorinstalliert ($ANDROID_HOME); fehlende Plattformen lädt Gradle selbst
+
+      # Versionsname: bei Release genau der Tag (1.2.3), sonst z. B. 1.2.3-4-gabc1234; Versionscode steigt mit jedem Lauf
+      - id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(git describe --tags --always)"; V="${V#v}"; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_OUTPUT"
+
+      - name: Abhängigkeiten installieren
+        run: npm install --no-audit --no-fund
+
+      - name: Android-Projekt erzeugen und anpassen
+        env:
+          APP_VERSION_NAME: ${{ steps.ver.outputs.name }}
+          APP_VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          npx cap add android
+          node scripts/patch-android.mjs
+          npx cap sync android
+
+      - name: APK bauen
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          mkdir -p ../../out
+          # Mit Signierschlüssel nur die Release-APK, ohne Schlüssel (z. B. in einem Fork) nur die Debug-APK
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            ./gradlew --no-daemon assembleRelease
+          else
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "../../out/FreshReader-${{ steps.ver.outputs.name }}-debug.apk"
+          fi
+
+      - name: Release-APK signieren
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: android-app/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+            --ks-key-alias freshreader --out "../../out/FreshReader-${{ steps.ver.outputs.name }}.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify "../../out/FreshReader-${{ steps.ver.outputs.name }}.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: FreshReader-${{ steps.ver.outputs.name }}
+          path: out/*.apk
+
+      - name: APK an das Release anhängen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
