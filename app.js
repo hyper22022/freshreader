@@ -602,7 +602,8 @@ function selectView(kind, id, keepCurrent = false) {
     case 'starred': state.area = 'fav'; v = { kind, stream: null, title: 'Favoriten' }; break;
     default: v = { kind, stream: id, title: viewTitle(kind, id), unreadOnly: effectiveUnread(kind, id) };
   }
-  v.area = state.area;
+  // Labels zeigen immer alle ihre Artikel – unabhängig davon, ob gerade „Ungelesen“ oder „Favoriten“ gewählt ist
+  v.area = kind === 'label' ? 'unread' : state.area;
   v.board = BOARD_KINDS.includes(kind) && !!boardPrefs()[kind];
   state.view = v;
   store.set('view', { kind, id, area: state.area });
