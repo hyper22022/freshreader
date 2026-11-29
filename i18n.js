@@ -395,6 +395,10 @@
     /* ---------- Einstellungen: Wischgesten, Tastenkürzel ---------- */
     'Wischgesten': 'Swipe gestures',
     'Wischgesten aktivieren': 'Enable swipe gestures',
+    'Im geöffneten Artikel seitlich wischen: nach links nächster, nach rechts vorheriger Artikel (App/Touch)': 'Swipe sideways in an open article: left for next, right for previous article (app/touch)',
+    'Kein weiterer Artikel': 'No further article',
+    'Kein vorheriger Artikel': 'No previous article',
+    'Weitere Artikel werden geladen …': 'Loading more articles …',
     'Auch mit der Maus ziehen (gedrückt halten und zur Seite ziehen)': 'Also drag with the mouse (hold and drag sideways)',
     '← nach links': '← left',
     'nach rechts →': 'right →',

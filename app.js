@@ -148,7 +148,7 @@ function toast(msg, err = false) {
 }
 
 /* ---------------- Zustand ---------------- */
-const DEFAULT_PREFS = { unreadOnly: true, images: true, compact: false, font: 16, markOnOpen: true, collapsed: {}, fulltext: {}, fulltextDefault: false, viewUnread: {}, groupFeeds: true, collapsedGroups: {}, pendingLabels: [], markOnScroll: true, swipe: true, swipeMouse: true, swipeLeft: 'star', swipeRight: 'bg', openMode: 'bg', board: {}, boardLayout: 'feed', sidebarUnreadOnly: false, markOnOriginal: true, swipeCatLeft: null, swipeCatRight: null, swipeFeedLeft: null, swipeFeedRight: null, paneW: {}, boardColW: {}, confirmMarkAll: true, mobileOpen: 'tab', appOpen: 'browser', foldLayout: 'list-right', quickActionsBrowser: false, themeDesktop: 'dark', themeMobile: 'system', aiAuto: {}, aiAutoMode: 'feeds', aiLang: 'ui' };
+const DEFAULT_PREFS = { unreadOnly: true, images: true, compact: false, font: 16, markOnOpen: true, collapsed: {}, fulltext: {}, fulltextDefault: false, viewUnread: {}, groupFeeds: true, collapsedGroups: {}, pendingLabels: [], markOnScroll: true, swipe: true, swipeMouse: true, swipeLeft: 'star', swipeRight: 'bg', openMode: 'bg', board: {}, boardLayout: 'feed', sidebarUnreadOnly: false, markOnOriginal: true, swipeCatLeft: null, swipeCatRight: null, swipeFeedLeft: null, swipeFeedRight: null, paneW: {}, boardColW: {}, confirmMarkAll: true, mobileOpen: 'tab', appOpen: 'browser', foldLayout: 'list-right', quickActionsBrowser: false, themeDesktop: 'dark', themeMobile: 'system', aiAuto: {}, aiAutoMode: 'feeds', aiLang: 'ui', articleSwipe: true };
 const state = {
   cfg: store.get('cfg', null), // { api, user, auth }
   token: null,
@@ -2181,6 +2181,83 @@ function fabMarkRead() {
   markAllRead(v.stream, v.title);
 }
 // Nach unten ziehen zum Aktualisieren (Feedliste und Spalten der Übersicht)
+/* Im geöffneten Artikel (App/PWA auf dem Touchscreen) seitlich wischen:
+   nach links = nächster Artikel, nach rechts = vorheriger Artikel – wie j/k in der aktuellen Liste. */
+function articleNeighbor(dir) {
+  const list = state.nav || state.items;
+  const i = state.current ? list.indexOf(state.current) : -1;
+  return i < 0 ? null : list[i + dir] || null;
+}
+function bindArticleSwipe() {
+  const pane = $('#reader');
+  const EDGE = 24;      // Rand frei lassen für die Zurück-Geste von Android
+  const TH = 80;        // Mindestweg in px
+  let st = null;
+  const art = () => $('.reader-article', pane);
+  const reset = (a) => { if (!a) return; a.style.transition = 'transform .18s ease, opacity .18s ease'; a.style.transform = ''; a.style.opacity = ''; setTimeout(() => { a.style.transition = ''; }, 200); };
+  // Liegt der Finger auf etwas, das selbst seitlich scrollt (Tabelle, Code, Bildergalerie)?
+  const hScroll = (el) => {
+    for (let n = el; n && n !== pane; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 2) { const ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; }
+    }
+    return false;
+  };
+  pane.addEventListener('touchstart', (ev) => {
+    st = null;
+    if (state.prefs.articleSwipe === false || !quickActionsOn() || ev.touches.length !== 1 || !state.current || !art()) return;
+    const t = ev.touches[0];
+    if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE) return;
+    if (ev.target.closest('.reader-bar, button, input, select, textarea, video, iframe, .ai-box button') || hScroll(ev.target)) return;
+    st = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, active: false };
+  }, { passive: true });
+  pane.addEventListener('touchmove', (ev) => {
+    if (!st) return;
+    const t = ev.touches[0]; const dx = t.clientX - st.x; const dy = t.clientY - st.y;
+    if (!st.active) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; } // senkrecht → normal scrollen
+      if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+      st.active = true;
+    }
+    if (ev.cancelable) ev.preventDefault();
+    st.dx = dx;
+    const a = art(); if (!a) return;
+    const free = articleNeighbor(dx < 0 ? 1 : -1) || (dx < 0 && !state.done);
+    const move = free ? dx * 0.85 : dx * 0.25; // ohne Nachbar nur leicht nachgeben
+    a.style.transform = `translateX(${move}px)`;
+    a.style.opacity = String(Math.max(0.35, 1 - Math.abs(move) / (pane.clientWidth * 1.4)));
+  }, { passive: false });
+  const end = () => {
+    if (!st) return;
+    const s = st; st = null;
+    const a = art();
+    if (!s.active) return;
+    const fast = Math.abs(s.dx) > 40 && Date.now() - s.t < 250;
+    const dir = s.dx < 0 ? 1 : -1;
+    if (Math.abs(s.dx) < TH && !fast) { reset(a); return; }
+    if (!articleNeighbor(dir)) {
+      reset(a);
+      if (dir > 0 && !state.done) { loadMore(); toast('Weitere Artikel werden geladen …'); }
+      else toast(dir > 0 ? 'Kein weiterer Artikel' : 'Kein vorheriger Artikel');
+      return;
+    }
+    // alten Artikel hinausschieben, neuen von der anderen Seite hereinholen
+    if (a) { a.style.transition = 'transform .14s ease-in, opacity .14s ease-in'; a.style.transform = `translateX(${dir > 0 ? -pane.clientWidth : pane.clientWidth}px)`; a.style.opacity = '0'; }
+    setTimeout(() => {
+      step(dir);
+      const n = art();
+      if (n) {
+        n.style.transition = 'none'; n.style.transform = `translateX(${dir > 0 ? 40 : -40}px)`; n.style.opacity = '0';
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          n.style.transition = 'transform .18s ease-out, opacity .18s ease-out'; n.style.transform = ''; n.style.opacity = '';
+          setTimeout(() => { n.style.transition = ''; }, 220);
+        }));
+      }
+    }, 130);
+  };
+  pane.addEventListener('touchend', end);
+  pane.addEventListener('touchcancel', () => { if (st && st.active) reset(art()); st = null; });
+}
+
 function bindPullToRefresh() {
   const ind = $('#ptr');
   const TH = 64; const MAX = 110;
@@ -2387,6 +2464,7 @@ function openSettings() {
   f.openMode.value = state.prefs.openMode || 'bg';
   f.swipe.checked = !!state.prefs.swipe;
   f.swipeMouse.checked = !!state.prefs.swipeMouse;
+  f.articleSwipe.checked = state.prefs.articleSwipe !== false;
   const opts = Object.entries(SWIPE_ACTIONS).map(([k, a]) => `<option value="${k}">${esc(a.label)}</option>`).join('');
   const same = '<option value="">Wie Artikelliste</option>';
   ['swipeLeft', 'swipeRight'].forEach((n) => { f[n].innerHTML = opts; f[n].value = state.prefs[n] || 'none'; });
@@ -2649,6 +2727,7 @@ function bind() {
   bindBoardDrag();
   applySwipePrefs();
   bindPullToRefresh();
+  bindArticleSwipe();
   bindResizers();
   applyPaneWidths();
   $('#list').addEventListener('scroll', (ev) => {
@@ -2677,7 +2756,7 @@ function bind() {
     $('#list').classList.toggle('scroll-pad', !!p.markOnScroll);
     p.openMode = f.openMode.value;
     if (state.current) renderReaderBar();
-    p.swipe = f.swipe.checked; p.swipeMouse = f.swipeMouse.checked;
+    p.swipe = f.swipe.checked; p.swipeMouse = f.swipeMouse.checked; p.articleSwipe = f.articleSwipe.checked;
     p.swipeLeft = f.swipeLeft.value; p.swipeRight = f.swipeRight.value;
     ['swipeCatLeft', 'swipeCatRight', 'swipeFeedLeft', 'swipeFeedRight'].forEach((n) => { p[n] = f[n].value || null; });
     p.markOnOriginal = f.markOnOriginal.checked;
