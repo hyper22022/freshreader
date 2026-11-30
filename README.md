@@ -22,7 +22,7 @@ and the watch app has its own language switch.
 - **Unread / Favorites / All feeds / Labels**, grouped by category → feed, with counters. Categories can be collapsed and expanded.
 - **Overview** as a board (one column per category or per feed). Scroll sideways by swiping or by dragging with the mouse.
 - **Reading:** full text of the original page, labels, favorites, "mark as read on scroll", context menus and keyboard shortcuts (`j`/`k`, `s`, `m`, `v`, `z` …).
-- **AI summary** in 3–6 bullet points, using either Google Gemini (your own key) or a local model (LM Studio). Optionally automatic for all articles, for favorites or for selected feeds.
+- **AI summary** in 3–6 bullet points, using either Google Gemini (your own key) or a local model (LM Studio). Optionally automatic for all articles, for favorites or for selected feeds; new favorites can be summarized in the background right away.
 - **Phone, tablet, foldable:** swipe gestures, "mark all as read" button, pull to refresh, split view on unfolded foldables.
 - **Themes:** dark, light, AMOLED or follow the system. **Language:** English or German. Settings are synced per user across all devices.
 

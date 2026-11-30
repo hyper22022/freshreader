@@ -148,7 +148,7 @@ function toast(msg, err = false) {
 }
 
 /* ---------------- Zustand ---------------- */
-const DEFAULT_PREFS = { unreadOnly: true, images: true, compact: false, font: 16, markOnOpen: true, collapsed: {}, fulltext: {}, fulltextDefault: false, viewUnread: {}, groupFeeds: true, collapsedGroups: {}, pendingLabels: [], markOnScroll: true, swipe: true, swipeMouse: true, swipeLeft: 'star', swipeRight: 'bg', openMode: 'bg', board: {}, boardLayout: 'feed', sidebarUnreadOnly: false, markOnOriginal: true, swipeCatLeft: null, swipeCatRight: null, swipeFeedLeft: null, swipeFeedRight: null, paneW: {}, boardColW: {}, confirmMarkAll: true, mobileOpen: 'tab', appOpen: 'browser', foldLayout: 'list-right', quickActionsBrowser: false, themeDesktop: 'dark', themeMobile: 'system', aiAuto: {}, aiAutoMode: 'feeds', aiLang: 'ui', articleSwipe: true };
+const DEFAULT_PREFS = { unreadOnly: true, images: true, compact: false, font: 16, markOnOpen: true, collapsed: {}, fulltext: {}, fulltextDefault: false, viewUnread: {}, groupFeeds: true, collapsedGroups: {}, pendingLabels: [], markOnScroll: true, swipe: true, swipeMouse: true, swipeLeft: 'star', swipeRight: 'bg', openMode: 'bg', board: {}, boardLayout: 'feed', sidebarUnreadOnly: false, markOnOriginal: true, swipeCatLeft: null, swipeCatRight: null, swipeFeedLeft: null, swipeFeedRight: null, paneW: {}, boardColW: {}, confirmMarkAll: true, mobileOpen: 'tab', appOpen: 'browser', foldLayout: 'list-right', quickActionsBrowser: false, themeDesktop: 'dark', themeMobile: 'system', aiAuto: {}, aiAutoMode: 'feeds', aiLang: 'ui', articleSwipe: true, aiStarBg: true };
 const state = {
   cfg: store.get('cfg', null), // { api, user, auth }
   token: null,
@@ -1687,14 +1687,15 @@ function bindSwipe() {
       // Übersicht (Kacheln) auf Touch: seitliches Wischen blättert durch die Spalten
       if (row && ev.pointerType === 'touch' && row.closest('#board')) return;
       if (!row || ev.target.closest('button, a')) return;
-      swipe = { row, id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, active: false };
+      swipe = { row, id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, active: false, hist: [{ x: ev.clientX, t: ev.timeStamp }] };
     });
     container.addEventListener('pointermove', (ev) => {
       if (!swipe || ev.pointerId !== swipe.id) return;
       const dx = ev.clientX - swipe.x; const dy = ev.clientY - swipe.y;
+      swipe.hist.push({ x: ev.clientX, t: ev.timeStamp }); if (swipe.hist.length > 6) swipe.hist.shift();
       if (!swipe.active) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; } // vertikal → normales Scrollen
-        if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
         swipe.active = true;
         try { swipe.row.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
         swipe.row.classList.add('swiping');
@@ -1703,7 +1704,7 @@ function bindSwipe() {
       const it = state.index.get(swipe.row.dataset.item);
       const action = swipeActionFor(swipe.row, dx);
       const width = swipe.row.offsetWidth;
-      const threshold = Math.min(140, width * 0.33);
+      const threshold = swipeThreshold(width);
       const limited = action === 'none' ? Math.sign(dx) * Math.min(Math.abs(dx), 30) : Math.sign(dx) * Math.min(Math.abs(dx), width * 0.65);
       swipe.dx = dx;
       swipe.row.style.setProperty('--dx', limited + 'px');
@@ -1725,7 +1726,8 @@ function bindSwipe() {
       suppressClickUntil = Date.now() + 400;
       const it = state.index.get(s.row.dataset.item);
       const action = swipeActionFor(s.row, s.dx);
-      const armed = s.row.classList.contains('armed');
+      // ausgelöst: weit genug gezogen ODER kurz und schnell „geschnippt“
+      const armed = action !== 'none' && (Math.abs(s.dx) >= swipeThreshold(s.row.offsetWidth) || isFlick(s.hist, s.dx, ev.timeStamp));
       s.row.classList.add('swipe-back');
       s.row.style.setProperty('--dx', '0px');
       setTimeout(() => { s.row.classList.remove('swipe-back'); reset(s.row); }, 180);
@@ -1741,6 +1743,17 @@ function bindSwipe() {
   document.addEventListener('click', (ev) => {
     if (Date.now() < suppressClickUntil && ev.target.closest('#list, #board')) { ev.stopPropagation(); ev.preventDefault(); }
   }, true);
+}
+/* Wischgesten: Mindestweg und „Schnippen“ (kurzer, schneller Wisch) */
+function swipeThreshold(width) { return Math.max(60, Math.min(100, width * 0.22)); }
+function isFlick(hist, dx, now) {
+  if (Math.abs(dx) < 35 || !hist || hist.length < 2) return false;
+  const last = hist[hist.length - 1];
+  let first = hist[0];
+  for (const h of hist) if (last.t - h.t <= 120) { first = h; break; } // Tempo der letzten ~120 ms
+  const dt = Math.max(1, last.t - first.t);
+  const v = (last.x - first.x) / dt; // px pro ms
+  return now - last.t < 120 && Math.abs(v) > 0.45 && Math.sign(v) === Math.sign(dx);
 }
 function applySwipePrefs() {
   ['#list', '#board'].forEach((sel) => {
@@ -2191,7 +2204,7 @@ function articleNeighbor(dir) {
 function bindArticleSwipe() {
   const pane = $('#reader');
   const EDGE = 24;      // Rand frei lassen für die Zurück-Geste von Android
-  const TH = 80;        // Mindestweg in px
+  const TH = () => Math.max(50, Math.min(80, pane.clientWidth * 0.16)); // Mindestweg in px
   let st = null;
   const art = () => $('.reader-article', pane);
   const reset = (a) => { if (!a) return; a.style.transition = 'transform .18s ease, opacity .18s ease'; a.style.transform = ''; a.style.opacity = ''; setTimeout(() => { a.style.transition = ''; }, 200); };
@@ -2208,14 +2221,15 @@ function bindArticleSwipe() {
     const t = ev.touches[0];
     if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE) return;
     if (ev.target.closest('.reader-bar, button, input, select, textarea, video, iframe, .ai-box button') || hScroll(ev.target)) return;
-    st = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, active: false };
+    st = { x: t.clientX, y: t.clientY, dx: 0, active: false, hist: [{ x: t.clientX, t: ev.timeStamp }] };
   }, { passive: true });
   pane.addEventListener('touchmove', (ev) => {
     if (!st) return;
     const t = ev.touches[0]; const dx = t.clientX - st.x; const dy = t.clientY - st.y;
+    st.hist.push({ x: t.clientX, t: ev.timeStamp }); if (st.hist.length > 6) st.hist.shift();
     if (!st.active) {
       if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; } // senkrecht → normal scrollen
-      if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
       st.active = true;
     }
     if (ev.cancelable) ev.preventDefault();
@@ -2226,14 +2240,13 @@ function bindArticleSwipe() {
     a.style.transform = `translateX(${move}px)`;
     a.style.opacity = String(Math.max(0.35, 1 - Math.abs(move) / (pane.clientWidth * 1.4)));
   }, { passive: false });
-  const end = () => {
+  const end = (ev) => {
     if (!st) return;
     const s = st; st = null;
     const a = art();
     if (!s.active) return;
-    const fast = Math.abs(s.dx) > 40 && Date.now() - s.t < 250;
     const dir = s.dx < 0 ? 1 : -1;
-    if (Math.abs(s.dx) < TH && !fast) { reset(a); return; }
+    if (Math.abs(s.dx) < TH() && !isFlick(s.hist, s.dx, ev.timeStamp)) { reset(a); return; }
     if (!articleNeighbor(dir)) {
       reset(a);
       if (dir > 0 && !state.done) { loadMore(); toast('Weitere Artikel werden geladen …'); }
@@ -2514,6 +2527,8 @@ function renderAiSettings() {
   if (sel) { sel.value = state.prefs.aiAutoMode || 'feeds'; $('#ai-feeds-wrap').classList.toggle('hidden', sel.value !== 'feeds'); }
   const lsel = $('#settings-dialog select[name=aiLang]');
   if (lsel) lsel.value = state.prefs.aiLang || 'ui';
+  const sbg = $('#settings-dialog input[name=aiStarBg]');
+  if (sbg) sbg.checked = state.prefs.aiStarBg !== false;
   const auto = state.prefs.aiAuto || {};
   $('#ai-feeds').innerHTML = folders().map((f) => {
     if (!f.feeds.length) return '';
@@ -2777,6 +2792,7 @@ function bind() {
       p.aiAuto = auto;
       p.aiAutoMode = f.aiAutoMode.value;
       p.aiLang = f.aiLang.value;
+      p.aiStarBg = f.aiStarBg.checked;
     }
     p.quickActionsBrowser = f.quickActionsBrowser.checked;
     applyPwaMode();

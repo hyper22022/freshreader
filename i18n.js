@@ -381,6 +381,8 @@
     'Immer Deutsch': 'Always German',
     'Immer Englisch': 'Always English',
     'Sprache des Artikels': 'Language of the article',
+    'Neue Favoriten sofort im Hintergrund zusammenfassen': 'Summarize new favorites right away in the background',
+    'Beim Favorisieren (auch auf der Uhr) erstellt der Server die Zusammenfassung schon vorab – beim Öffnen ist sie dann sofort da.': 'When you favorite an article (also on the watch), the server creates the summary in advance – it is ready instantly when you open it.',
     'Aus – nur auf Knopfdruck': 'Off – only on request',
     'Nur für ausgewählte Feeds (Liste unten)': 'Only for selected feeds (list below)',
     'Alle Artikel beim Öffnen': 'All articles when opened',

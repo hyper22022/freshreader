@@ -817,3 +817,8 @@ html.in-app .no-app { display: none !important; }
 /* Windows-App: nur dort sichtbare Einstellungen */
 html:not(.in-desktop) .desk-only { display: none !important; }
 html.in-desktop .no-app { display: none !important; } /* Browser-/Handy-Optionen für „Original öffnen“ */
+
+/* Artikel seitlich wischen (App/Touch): der Browser übernimmt nur senkrechtes Scrollen und Zoomen,
+   seitliche Bewegungen gehen zuverlässig an die Wischgeste. Seitlich scrollende Inhalte behalten ihr Verhalten. */
+.pwa-touch .reader-article { touch-action: pan-y pinch-zoom; }
+.pwa-touch .reader-article :is(pre, table, iframe, video) { touch-action: auto; }

@@ -426,6 +426,11 @@ async function proxyFreshRSS(req, res, user, subpath) {
   const extra = {};
   if (r.status === 401) extra['X-Reader-Error'] = 'freshrss';
   send(res, r.status, buf, r.headers.get('content-type') || 'application/octet-stream', extra);
+  // Neu favorisiert → KI-Zusammenfassung im Hintergrund vorbereiten
+  if (body && r.ok && subpath.split('?')[0] === '/reader/api/0/edit-tag') {
+    const f = new URLSearchParams(body.toString('utf8'));
+    if (f.getAll('a').includes(ST.STAR)) aiBackground(user, f.getAll('i'), aiLangOf(user, res.lang));
+  }
 }
 
 /* =========================================================================
@@ -594,6 +599,59 @@ function currentDevice(req) {
   if (!user || user.disabled) return null;
   if (!d.lastUsed || Date.now() - d.lastUsed > 3600e3) { d.lastUsed = Date.now(); saveDb(); }
   return { d, user };
+}
+
+/* ---------- KI-Zusammenfassung eines Artikels (Uhr, Hintergrund) ----------
+ * Text aus dem Feed, bei kurzem Anriss von der Originalseite. Gleichzeitige Anfragen für denselben Artikel
+ * teilen sich eine Berechnung (aiInflight). */
+const aiInflight = new Map();
+const aiJobKey = (u, id, lang) => u.id + '|' + aiId(id, lang);
+function summarizeItem(u, id, lang) {
+  const c = getAiCached(u.id, aiId(id, lang));
+  if (c) return Promise.resolve({ points: c.points, model: c.model, cached: true });
+  const key = aiJobKey(u, id, lang);
+  if (aiInflight.has(key)) return aiInflight.get(key);
+  const job = (async () => {
+    const it = await itemById(u, id);
+    let text = htmlText(itemHtmlRaw(it)).replace(/\s+/g, ' ');
+    const link = itemUrl(it);
+    if (text.length < 600 && link) { // nur Anriss im Feed → Originalseite laden
+      try { const f = await fetchPublic(link); if (f.status < 400) { const t = pageText(f.buf.toString('utf8')).replace(/\s+/g, ' '); if (t.length > text.length) text = t; } } catch { /* Anriss reicht */ }
+    }
+    text = text.slice(0, 40000);
+    if (text.length < 80) { const e = new Error('Zu wenig Text für eine Zusammenfassung.'); e.status = 400; throw e; }
+    const r = await aiSummarize(u, decodeEnt(it.title || ''), text, lang);
+    putAiCached(u.id, aiId(id, lang), r);
+    if (it.id && it.id !== id) putAiCached(u.id, aiId(it.id, lang), r);
+    return r;
+  })();
+  aiInflight.set(key, job);
+  job.finally(() => aiInflight.delete(key)).catch(() => {});
+  return job;
+}
+/* Neue Favoriten im Hintergrund zusammenfassen (Einstellung „aiStarBg“, Standard: an).
+   Eine Warteschlange für alle Benutzer, nacheinander abgearbeitet – schont Gemini-Kontingent und lokalen PC. */
+const aiQueue = [];
+let aiQueueBusy = false;
+function aiBackground(u, ids, lang) {
+  if (!u || !aiActive(u) || (u.prefs && u.prefs.aiStarBg === false)) return;
+  for (const id of ids) {
+    if (!id || getAiCached(u.id, aiId(id, lang)) || aiQueue.some((q) => q.u.id === u.id && q.id === id && q.lang === lang)) continue;
+    if (aiQueue.length >= 200) break;
+    aiQueue.push({ u, id, lang });
+  }
+  aiQueueRun();
+}
+async function aiQueueRun() {
+  if (aiQueueBusy) return;
+  aiQueueBusy = true;
+  while (aiQueue.length) {
+    const { u, id, lang } = aiQueue.shift();
+    const user = db.users.find((x) => x.id === u.id); // Benutzer könnte inzwischen gelöscht sein
+    if (!user || !aiActive(user)) continue;
+    try { await summarizeItem(user, id, lang); } catch (e) { console.warn('KI im Hintergrund:', e.message); }
+  }
+  aiQueueBusy = false;
 }
 
 /* ---------- App-Updates (Android-, Wear-OS- und Windows-App) über die GitHub-Releases ----------
@@ -836,6 +894,7 @@ async function handleWatch(req, res, route, url) {
     const b = (await readJson(req)) || {};
     if (typeof b.id !== 'string' || !b.id) return json(res, 400, { error: 'Kein Artikel' });
     await frEdit(me, b.on === false ? { i: b.id, r: ST.STAR } : { i: b.id, a: ST.STAR });
+    if (b.on !== false) aiBackground(me, [b.id], aiLangOf(me, res.lang));
     return json(res, 200, { ok: true });
   }
   if (route === 'POST /watch/read-all') { // { feed? } – ohne Feed: alle Ungelesenen
@@ -856,18 +915,9 @@ async function handleWatch(req, res, route, url) {
     const c = getAiCached(me.id, aiId(id, aiLangOf(me, res.lang)));
     if (c) return json(res, 200, { points: c.points, model: c.model, cached: true });
     if (!aiActive(me)) return json(res, 409, { error: 'Keine KI eingerichtet (Reader → Konto & Sicherheit).' });
-    if (!aiRate('ai:' + me.id)) return json(res, 429, { error: 'Bitte kurz warten – zu viele Anfragen.' });
-    const it = await itemById(me, id);
-    let text = htmlText(itemHtmlRaw(it)).replace(/\s+/g, ' ');
-    const link = itemUrl(it);
-    if (text.length < 600 && link) { // nur Anriss im Feed → Originalseite laden
-      try { const f = await fetchPublic(link); if (f.status < 400) { const t = pageText(f.buf.toString('utf8')).replace(/\s+/g, ' '); if (t.length > text.length) text = t; } } catch { /* Anriss reicht */ }
-    }
-    text = text.slice(0, 40000);
-    if (text.length < 80) return json(res, 400, { error: 'Zu wenig Text für eine Zusammenfassung.' });
+    if (!aiInflight.has(aiJobKey(me, id, aiLangOf(me, res.lang))) && !aiRate('ai:' + me.id)) return json(res, 429, { error: 'Bitte kurz warten – zu viele Anfragen.' });
     try {
-      const r = await aiSummarize(me, decodeEnt(it.title || ''), text, aiLangOf(me, res.lang));
-      putAiCached(me.id, aiId(it.id, aiLangOf(me, res.lang)), r);
+      const r = await summarizeItem(me, id, aiLangOf(me, res.lang));
       return json(res, 200, r);
     } catch (e) { return json(res, e.status || 502, { error: e.message }); }
   }
@@ -1149,15 +1199,18 @@ async function handleAuth(req, res, route) {
   }
   if (route === 'POST /auth/ai/summary') {
     if (!aiActive(me)) return json(res, 409, { error: 'Keine KI eingerichtet. Bitte unter „Konto & Sicherheit“ Gemini oder ein lokales Modell eintragen.' }, { 'X-Reader-Error': 'ai' });
-    const rk = 'ai:' + me.id;
-    if (!aiRate(rk)) return json(res, 429, { error: 'Bitte kurz warten – zu viele Zusammenfassungen in kurzer Zeit.' });
     const b = await readBody(req, 512 * 1024);
     let body; try { body = JSON.parse(b.toString('utf8')); } catch { return json(res, 400, { error: 'Ungültig' }); }
     const itemId = body.id ? String(body.id) : '';
     if (itemId && !body.fresh) {
       const v = getAiCached(me.id, aiId(itemId, aiLangOf(me, res.lang)));
       if (v) return json(res, 200, { points: v.points, model: v.model, cached: true, t: v.t });
+      const running = aiInflight.get(aiJobKey(me, itemId, aiLangOf(me, res.lang)));
+      if (running) { // wird gerade im Hintergrund erstellt → darauf warten
+        try { const r = await running; return json(res, 200, { ...r, t: Date.now() }); } catch { /* unten neu versuchen */ }
+      }
     }
+    if (!aiRate('ai:' + me.id)) return json(res, 429, { error: 'Bitte kurz warten – zu viele Zusammenfassungen in kurzer Zeit.' });
     const title = String(body.title || '').slice(0, 500);
     const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 40000);
     if (text.length < 80) return json(res, 400, { error: 'Zu wenig Text für eine Zusammenfassung – ggf. erst „Volltext“ laden.' });
