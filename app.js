@@ -1358,7 +1358,7 @@ async function setLabel(it, lid, on) {
     setTag(it, lid, o);
     if (state.labelTotal) state.labelTotal.set(lid, Math.max(0, (state.labelTotal.get(lid) || 0) + (o ? 1 : -1)));
     if (!has(it, S.READ)) state.unread.set(lid, Math.max(0, (state.unread.get(lid) || 0) + (o ? 1 : -1)));
-    refreshItemUI(it); renderReaderLabels(); renderSidebar();
+    refreshItemUI(it); renderReaderLabels(); renderSidebar(); syncViewMembership(it);
     if (labelPop && labelPop._redraw) labelPop._redraw();
   };
   apply(on);
@@ -2199,7 +2199,8 @@ function fabMarkRead() {
 function articleNeighbor(dir) {
   const list = state.nav || state.items;
   const i = state.current ? list.indexOf(state.current) : -1;
-  return i < 0 ? null : list[i + dir] || null;
+  if (i < 0) { const g = gapIndex(state.current, list); return g < 0 ? null : list[dir > 0 ? g : g - 1] || null; }
+  return list[i + dir] || null;
 }
 function bindArticleSwipe() {
   const pane = $('#reader');
@@ -2346,10 +2347,58 @@ async function copyLink(url) {
   }
   toast('Link kopiert');
 }
+/* Gehört ein Artikel nicht mehr in die aktuelle Ansicht (Favorit bzw. Label entfernt), verschwindet er sofort
+   aus der Liste. Ist er gerade geöffnet, bleibt er im Reader; Vor/Zurück und Wischen machen an seiner alten Stelle weiter. */
+function inCurrentView(it) {
+  const v = state.view; if (!v) return true;
+  if (v.area === 'fav') return has(it, S.STAR);
+  if (v.kind === 'label') return has(it, v.stream);
+  return true;
+}
+function gapIndex(it, list) { // ehemalige Position eines eben entfernten, noch geöffneten Artikels
+  return it && it._gap && it._gap.view === state.view && list === (state.nav || state.items) ? it._gap.nav : -1;
+}
+function syncViewMembership(it) {
+  const v = state.view; if (!v) return;
+  if (v.board) {
+    if (v.area === 'fav' && !has(it, S.STAR)) collapseOut($$(`#board .bcard[data-item="${CSS.escape(it.id)}"]`), () => {});
+    return;
+  }
+  const inList = (state.nav || state.items).includes(it);
+  if (inCurrentView(it)) { // wieder hinzugefügt (oder Fehler rückgängig gemacht): an alter Stelle einsetzen
+    if (!inList && it._gap && it._gap.view === v) {
+      if (v.area !== 'fav') state.items.splice(Math.min(it._gap.items, state.items.length), 0, it);
+      it._gap = null; rerenderList(true); renderListHead();
+    }
+    return;
+  }
+  if (!inList) return;
+  const nav = state.nav || state.items;
+  it._gap = { view: v, nav: nav.indexOf(it), items: state.items.indexOf(it) };
+  if (v.area !== 'fav') state.items = state.items.filter((x) => x !== it); // Favoriten werden aus state.starred neu aufgebaut
+  if (state.nav) state.nav = state.nav.filter((x) => x !== it);
+  if (state.ordered) state.ordered = state.ordered.filter((x) => x !== it);
+  const el = rowEl(it);
+  collapseOut(el ? [el] : [], () => { if (state.view === v) { rerenderList(true); renderListHead(); } });
+}
+function collapseOut(els, done) {
+  if (!els.length) { done(); return; }
+  els.forEach((el) => {
+    el.style.overflow = 'hidden'; el.style.height = el.offsetHeight + 'px';
+    void el.offsetHeight;
+    el.style.transition = 'height .2s ease, opacity .2s ease, padding .2s ease';
+    el.style.height = '0px'; el.style.opacity = '0'; el.style.paddingTop = '0'; el.style.paddingBottom = '0';
+  });
+  setTimeout(() => { els.forEach((el) => el.remove()); done(); }, 210);
+}
 function step(dir) {
   const list = state.nav || state.items;
   if (!list.length) return;
   let i = state.current ? list.indexOf(state.current) : -1;
+  if (i < 0) {
+    const g = gapIndex(state.current, list);
+    if (g >= 0) { const t = list[dir > 0 ? g : g - 1]; if (t) openItem(t); if (g >= list.length - 3) loadMore(); return; }
+  }
   i = Math.min(list.length - 1, Math.max(0, i + dir));
   if (list[i] && list[i] !== state.current) openItem(list[i]);
   if (i >= list.length - 3) loadMore();
@@ -2379,7 +2428,7 @@ async function setStar(it, on) {
     const i = state.starred.indexOf(it);
     if (o && i < 0) state.starred.unshift(it);
     if (!o && i >= 0) state.starred.splice(i, 1);
-    refreshItemUI(it); renderSidebar();
+    refreshItemUI(it); renderSidebar(); syncViewMembership(it);
   };
   apply(on);
   try {
