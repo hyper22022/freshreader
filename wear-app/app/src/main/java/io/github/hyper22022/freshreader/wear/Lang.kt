@@ -25,5 +25,11 @@ object Lang {
     }
 }
 
+/** Einstellungen der Uhr, die mehrere Bildschirme brauchen (in Compose sofort wirksam). */
+object WearPrefs {
+    /** Favorisierte Artikel: KI-Zusammenfassung beim Öffnen direkt anzeigen. */
+    var aiStarAuto by mutableStateOf(true)
+}
+
 /** Text in der gewählten Sprache (in Compose: wechselt sofort beim Umschalten). */
 fun t(de: String, en: String) = if (Lang.en) en else de

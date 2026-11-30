@@ -42,6 +42,10 @@ class Store(ctx: Context) {
     var lang: String
         get() = p.getString("lang", "auto") ?: "auto"
         set(v) { p.edit().putString("lang", v).apply() }
+    /** KI-Zusammenfassung bei Favoriten direkt beim Öffnen anzeigen. */
+    var aiStarAuto: Boolean
+        get() = p.getBoolean("aiStarAuto", true)
+        set(v) { p.edit().putBoolean("aiStarAuto", v).apply() }
     /** Zeitpunkt der letzten Update-Prüfung. */
     var updChecked: Long
         get() = p.getLong("updChecked", 0L)

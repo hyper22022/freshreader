@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
         }
         val store = Store(this)
         Lang.setting = store.lang
+        WearPrefs.aiStarAuto = store.aiStarAuto
         val api = Api(store)
         setContent { FreshTheme { App(store, api, resumeTick.intValue) } }
     }
@@ -516,6 +517,16 @@ fun FeedsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        item {
+            // Favoriten: KI-Zusammenfassung beim Öffnen direkt anzeigen (an/aus)
+            Chip(
+                onClick = { val on = !WearPrefs.aiStarAuto; WearPrefs.aiStarAuto = on; store.aiStarAuto = on },
+                label = { Text(t("KI bei Favoriten", "AI for favorites"), maxLines = 1) },
+                secondaryLabel = { Text(if (WearPrefs.aiStarAuto) t("Direkt anzeigen", "Show right away") else t("Aus", "Off"), maxLines = 1) },
+                colors = if (WearPrefs.aiStarAuto) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         item { ConfirmChip(t("Abmelden", "Sign out"), t("Uhr wirklich trennen?", "Really disconnect?")) { onLogout() } }
         item {
             // Version und manuelle Update-Prüfung
@@ -606,6 +617,17 @@ fun ArticleScreen(api: Api, st: AppState, onGone: () -> Unit) {
         try {
             val a = api.article(id)
             art = a; starred = a.starred
+            // Favorit: KI-Zusammenfassung gleich anzeigen (meist schon im Hintergrund auf dem Server erstellt)
+            if (a.starred && WearPrefs.aiStarAuto) {
+                val cached = a.ai
+                if (cached != null) ai = cached
+                else if (a.aiAvailable) {
+                    aiBusy = true
+                    try { ai = api.aiSummary(id) }
+                    catch (e: ApiException) { if (e.deviceGone) onGone() else aiError = e.message }
+                    finally { aiBusy = false }
+                }
+            }
         } catch (e: ApiException) {
             if (e.deviceGone) onGone() else error = e.message
         }
