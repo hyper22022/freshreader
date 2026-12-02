@@ -1457,11 +1457,14 @@ async function localSummary(cfg, title, text, lang) {
     response_format: { type: 'json_schema', json_schema: { name: 'zusammenfassung', strict: true, schema: {
       type: 'object', properties: { punkte: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 8 } }, required: ['punkte'] } } },
   };
+  // Denken nur für diese Anfrage ausschalten – im Chat von LM Studio bleibt es an.
+  // reasoning_effort: LM Studio ab 0.4.8 (wirkt auch bei Qwen 3.5, das /no_think und enable_thinking ignoriert)
+  const noThink = { reasoning_effort: 'none' };
+  const tries = [{ ...base, ...extra, ...noThink }, { ...base, ...extra }, base];
   let d;
-  try { d = await localFetch(cfg.url, tok, '/chat/completions', { method: 'POST', body: JSON.stringify({ ...base, ...extra }) }, 180000); }
-  catch (e) { // ältere/andere Server kennen die Zusatzangaben nicht → ohne erneut versuchen
-    if (e.http !== 400) throw e;
-    d = await localFetch(cfg.url, tok, '/chat/completions', { method: 'POST', body: JSON.stringify(base) }, 180000);
+  for (let i = 0; i < tries.length; i++) {
+    try { d = await localFetch(cfg.url, tok, '/chat/completions', { method: 'POST', body: JSON.stringify(tries[i]) }, 180000); break; }
+    catch (e) { if (e.http !== 400 || i === tries.length - 1) throw e; } // ältere/andere Server kennen die Zusatzangaben nicht → ohne erneut versuchen
   }
   const msg = d && d.choices && d.choices[0] && d.choices[0].message;
   const points = parsePoints(msg && msg.content);
