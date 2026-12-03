@@ -148,7 +148,7 @@ function toast(msg, err = false) {
 }
 
 /* ---------------- Zustand ---------------- */
-const DEFAULT_PREFS = { unreadOnly: true, images: true, compact: false, font: 16, markOnOpen: true, collapsed: {}, fulltext: {}, fulltextDefault: false, viewUnread: {}, groupFeeds: true, collapsedGroups: {}, pendingLabels: [], markOnScroll: true, swipe: true, swipeMouse: true, swipeLeft: 'star', swipeRight: 'bg', openMode: 'bg', board: {}, boardLayout: 'feed', sidebarUnreadOnly: false, markOnOriginal: true, swipeCatLeft: null, swipeCatRight: null, swipeFeedLeft: null, swipeFeedRight: null, paneW: {}, boardColW: {}, confirmMarkAll: true, mobileOpen: 'tab', appOpen: 'browser', foldLayout: 'list-right', quickActionsBrowser: false, themeDesktop: 'dark', themeMobile: 'system', aiAuto: {}, aiAutoMode: 'feeds', aiLang: 'ui', articleSwipe: true, aiStarBg: true };
+const DEFAULT_PREFS = { unreadOnly: true, images: true, compact: false, font: 16, markOnOpen: true, collapsed: {}, fulltext: {}, fulltextDefault: false, viewUnread: {}, groupFeeds: true, collapsedGroups: {}, pendingLabels: [], markOnScroll: true, swipe: true, swipeMouse: true, swipeLeft: 'star', swipeRight: 'bg', openMode: 'bg', board: {}, boardLayout: 'feed', sidebarUnreadOnly: false, markOnOriginal: true, swipeCatLeft: null, swipeCatRight: null, swipeFeedLeft: null, swipeFeedRight: null, paneW: {}, boardColW: {}, confirmMarkAll: true, mobileOpen: 'tab', appOpen: 'browser', foldLayout: 'list-right', quickActionsBrowser: false, themeDesktop: 'dark', themeMobile: 'system', aiAuto: {}, aiAutoMode: 'feeds', aiLang: 'ui', articleSwipe: true, aiStarBg: true, foldFollow: true };
 const state = {
   cfg: store.get('cfg', null), // { api, user, auth }
   token: null,
@@ -2125,6 +2125,8 @@ function applyPwaMode() {
   const tab = isTablet();
   document.documentElement.classList.toggle('tablet', tab);
   document.documentElement.classList.toggle('fold-left', tab && quickActionsOn() && foldPref() === 'list-left');
+  // Knöpfe und Seitenleiste auf die Seite der Feedliste (abschaltbar → immer rechts)
+  document.documentElement.classList.toggle('fold-mirror', tab && quickActionsOn() && foldPref() === 'list-left' && state.prefs.foldFollow !== false);
   if (!tab && !isNarrow()) $('#app').classList.remove('menu-open');
   updateFab();
 }
@@ -2536,7 +2538,9 @@ function openSettings() {
   f.mobileOpen.value = state.prefs.mobileOpen || 'tab';
   f.appOpen.value = state.prefs.appOpen === 'inapp' ? 'inapp' : 'browser';
   f.foldLayout.value = foldPref();
+  f.foldFollow.checked = state.prefs.foldFollow !== false;
   $('#fold-opt').classList.toggle('hidden', !touchDevice());
+  $('#fold-follow-opt').classList.toggle('hidden', !touchDevice());
   if (IN_APP) { const o = f.appOpen.querySelector('option[value=inapp]'); if (o) { o.disabled = APP_VER < 2; if (APP_VER < 2) o.textContent = 'in der App öffnen (neue App-Version nötig)'; } }
   if (IN_APP) $('#app-server').textContent = location.host;
   if (IN_APP) {
@@ -2832,6 +2836,7 @@ function bind() {
       if (bg.min !== was.min || bg.badge !== was.badge) appBgSet(bg, bg.badge && !was.badge);
     }
     p.foldLayout = f.foldLayout.value;
+    p.foldFollow = f.foldFollow.checked;
     p[themeKey()] = f.theme.value;
     let langReload = false;
     if (f.lang && window.FRI18N) { p.lang = f.lang.value; langReload = FRI18N.set(p.lang); }

@@ -361,6 +361,7 @@
     'AMOLED (echtes Schwarz – spart Akku auf OLED-Displays)': 'AMOLED (true black – saves battery on OLED displays)',
     'Hell': 'Light',
     'Aufgeklapptes Foldable / Tablet (App und PWA)': 'Unfolded foldable / tablet (app and PWA)',
+    'Knöpfe und Seitenleiste folgen der Feedliste (links oder rechts)': 'Buttons and sidebar follow the feed list (left or right)',
     'Geteilt: Artikel links, Feedliste rechts': 'Split: article left, feed list right',
     'Geteilt: Feedliste links, Artikel rechts': 'Split: feed list left, article right',
     'Nicht teilen (wie auf dem Smartphone)': 'No split (like on a phone)',

@@ -822,3 +822,15 @@ html.in-desktop .no-app { display: none !important; } /* Browser-/Handy-Optionen
    seitliche Bewegungen gehen zuverlässig an die Wischgeste. Seitlich scrollende Inhalte behalten ihr Verhalten. */
 .pwa-touch .reader-article { touch-action: pan-y pinch-zoom; }
 .pwa-touch .reader-article :is(pre, table, iframe, video) { touch-action: auto; }
+
+/* Aufgeklapptes Foldable, Feedliste links: Knöpfe und einblendbare Seitenleiste ebenfalls links (Einstellung „folgen der Feedliste“) */
+:root.fold-mirror:not(.narrow).tablet.pwa-touch .fab-bar { right: auto; left: calc(16px + env(safe-area-inset-left)); }
+:root.fold-mirror:not(.narrow).tablet.pwa-touch #fab-read { order: -1; } /* „Alle gelesen“ außen am Rand */
+:root.fold-mirror:not(.narrow).tablet.pwa-touch .fab-menu { right: auto; left: calc(16px + env(safe-area-inset-left)); }
+:root.fold-mirror:not(.narrow).tablet.pwa-touch .fab-fold { right: auto; left: calc(80px + env(safe-area-inset-left)); }
+:root.fold-mirror:not(.narrow).tablet .sidebar {
+  inset: 0 auto 0 0; transform: translateX(-100%);
+  border-left: 0; border-right: 1px solid var(--line); box-shadow: 12px 0 40px rgba(0, 0, 0, .45);
+}
+:root.fold-mirror:not(.narrow).tablet .menu-open .sidebar { transform: none; }
+:root.fold-mirror:not(.narrow).tablet .app:not(.menu-open) .sidebar { box-shadow: none; }
